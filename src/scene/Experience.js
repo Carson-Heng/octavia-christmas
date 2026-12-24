@@ -893,11 +893,11 @@ export class Experience {
     if (galaxyActive) {
       // The Galaxy is a standalone lightweight scene: hide every tree layer before rendering it.
       this.treeParticles.group.visible = false;
-      this.cinematic.group.visible = false;
-      this.cosmicEnergy.group.visible = false;
+      if (this.cinematic) this.cinematic.group.visible = false;
+      if (this.cosmicEnergy) this.cosmicEnergy.group.visible = false;
       this.ribbonMesh.mesh.visible = false;
-      this.sparkBurst.points.visible = false;
-      for (const star of this.shootingStars) star.mesh.visible = false;
+      if (this.sparkBurst) this.sparkBurst.points.visible = false;
+      for (const star of this.shootingStars || []) star.mesh.visible = false;
       this.giftGalaxy.group.visible = true;
       this.treeParticles.setTreeVisible(false);
       this.renderer.setRenderTarget(null);
@@ -908,10 +908,10 @@ export class Experience {
     }
     const hideTree = drawPhotoFireworks && this.photoFireworks.hasPhotos && !this.fireworkCountdown;
     this.treeParticles.group.visible = !galaxyActive;
-    this.cinematic.group.visible = !galaxyActive;
-    this.cosmicEnergy.group.visible = !galaxyActive;
-    for (const star of this.shootingStars) star.mesh.visible = !galaxyActive;
-    this.giftGalaxy.group.visible = Boolean(galaxyActive);
+    if (this.cinematic) this.cinematic.group.visible = !galaxyActive;
+    if (this.cosmicEnergy) this.cosmicEnergy.group.visible = !galaxyActive;
+    for (const star of this.shootingStars || []) star.mesh.visible = !galaxyActive;
+    if (this.giftGalaxy) this.giftGalaxy.group.visible = Boolean(galaxyActive);
     this.treeParticles.setTreeVisible(!hideTree && !galaxyActive);
     this.ribbonMesh.mesh.visible = !hideTree && !galaxyActive;
 
