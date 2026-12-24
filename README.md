@@ -17,7 +17,7 @@ The project has evolved from a galaxy-style particle Christmas tree into a cinem
 - **Photo Experience** — Upload personal photos, explore a 3D photo gallery, and create photo-based particle fireworks.
 - **Hand Gesture Interaction** — Use MediaPipe Hands for camera-based gestures and interactive scene control.
 - **Music and Sound Effects** — Integrated Christmas music and interactive sound effects.
-- **Sharing Features** — QR-code sharing, greeting links, and shareable posters.
+- **Local Experience** — Personalized greetings and photo ornaments are stored locally in the browser; no cloud-sharing account is required.
 
 ## Cinematic Christmas Experience
 
@@ -57,7 +57,6 @@ The Gift Galaxy uses the existing Three.js renderer and camera infrastructure.
 | MediaPipe Hands | Hand tracking and gesture recognition |
 | JavaScript ES Modules | Application architecture |
 | IndexedDB | Local photo and gallery persistence |
-| Supabase | Optional cloud sharing backend |
 
 ## User Interaction
 
@@ -112,7 +111,6 @@ octavia-christmas/
 │   ├── config/
 │   ├── scene/
 │   └── ...
-├── supabase/
 ├── tests/
 ├── index.html
 ├── package.json
@@ -180,11 +178,7 @@ The current Vite configuration uses a relative asset base:
 base: './'
 ```
 
-Optional cloud sharing features require the corresponding Supabase project configuration.
-
-For setup instructions, refer to:
-
-- [Supabase Deployment Guide](./supabase/README.md)
+This edition does not use a cloud-sharing backend. Uploaded photo ornaments and personalized greeting settings are stored locally in the browser on the device where they are added. They are not synchronized between colleagues or devices.
 
 Do not commit private credentials, service-role keys, or other server-side secrets to the repository.
 
@@ -216,7 +210,7 @@ This project is an independently modified and extended version of an existing ga
 
 The upstream project and its original license should be acknowledged and preserved in accordance with the applicable license terms.
 
-Modifications and additional development in this repository focus on the Octavia cinematic experience, interactive Gift Galaxy, camera stability, and related improvements.
+Modifications and additional development in this repository focus on the Octavia cinematic experience, interactive Gift Galaxy, camera stability, and related improvements. Cloud-based tree sharing and QR-code sharing have been removed from this edition.
 
 Please refer to the repository's `LICENSE` file and applicable third-party notices for licensing and redistribution requirements.
 
