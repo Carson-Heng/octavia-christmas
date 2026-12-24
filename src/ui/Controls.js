@@ -1,7 +1,5 @@
 import { THEMES, THEME_ORDER } from '../config/themes.js';
 import { normalizeImageFile } from '../storage/PhotoStore.js';
-import { MAX_SHARE_PHOTOS, treeShareUrl } from '../storage/TreeShare.js';
-import { TreeShareDialog } from './TreeShareDialog.js';
 import { BlessingFinale } from './BlessingFinale.js';
 import {
   getFullscreenElement,
@@ -13,6 +11,7 @@ import {
 const GREETING_STORAGE_KEY = 'galaxy_tree_greeting';
 const BLESSING_STORAGE_KEY = 'galaxy_tree_blessing';
 const DEFAULT_GREETING = 'Merry Christmas';
+const MAX_PHOTOS = 25;
 
 const DEFAULT_BLESSING = {
   to: 'TO: someone special',
@@ -26,12 +25,11 @@ const DEFAULT_BLESSING = {
 };
 
 export class Controls {
-  constructor({ experience, handController, photoStore, sharedTree, sound = null, onOpeningPlaybackChange }) {
+  constructor({ experience, handController, photoStore, sound = null, onOpeningPlaybackChange }) {
     this.experience = experience;
     this.handController = handController;
     this.photoStore = photoStore;
     this.sound = sound;
-    this.shared = Boolean(sharedTree);
     this.openingPlaying = false;
     this.onOpeningPlaybackChange = onOpeningPlaybackChange;
 
@@ -102,12 +100,12 @@ export class Controls {
     this.btnBlessingReset = document.getElementById('btn-blessing-reset');
     this.btnBlessingCancel = document.getElementById('btn-blessing-cancel');
 
-    this.blessing = sharedTree ? sharedTree.blessing : this._loadBlessing();
+    this.blessing = this._loadBlessing();
     this._preloadBlessingFonts(this.blessing);
 
     this.themeButtons = new Map();
     this.editingGreeting = false;
-    const storedGreeting = sharedTree ? sharedTree.greeting : localStorage.getItem(GREETING_STORAGE_KEY);
+    const storedGreeting = localStorage.getItem(GREETING_STORAGE_KEY);
     this.savedGreeting = storedGreeting && !/[\u4e00-\u9fff]/.test(storedGreeting) ? storedGreeting : DEFAULT_GREETING;
 
     this._initGreeting();
@@ -120,32 +118,7 @@ export class Controls {
     this.syncFullscreenUI();
     this.syncSoundUI();
     this.sound?.setOnChange?.(() => this.syncSoundUI());
-    if (sharedTree) {
-      document.body.classList.add('shared-mode');
-      this.experience.setTheme(sharedTree.themeId);
-      this.applyThemeUI(this.experience.themeId);
-      this.btnBlessing.classList.add('hidden');
-      this.greetingEl.removeAttribute('title');
-      this.greetingEl.removeAttribute('aria-label');
-      this.poetryLetter.removeAttribute('title');
-      document.getElementById('photo-edit-actions').classList.add('hidden');
-      const makeTree = document.getElementById('make-own-tree');
-      makeTree.href = treeShareUrl();
-      makeTree.classList.remove('hidden');
-      for (const photo of sharedTree.photos) {
-        this.experience.photoWall.addPhoto({ id: photo.id, dataUrl: photo.url });
-      }
-      this.refreshPhotoUI();
-    } else {
-      this.storedPhotosReady = this._loadStoredPhotos();
-      new TreeShareDialog(() => ({
-        greeting: this.savedGreeting,
-        blessing: this.blessing,
-        themeId: this.experience.themeId,
-        photos: this.experience.photoWall.items.map((photo) => photo.dataUrl),
-        captureTree: () => this.experience.captureTreePosterFrame(),
-      }));
-    }
+    this.storedPhotosReady = this._loadStoredPhotos();
 
     this.setToolbarHidden(true);
   }
@@ -190,7 +163,6 @@ export class Controls {
   }
 
   openBlessingModal() {
-    if (this.shared) return;
     this.cancelIntroPoetry();
     this.inputBlessingTo.value = this.blessing.to;
     this.inputBlessingBody.value = this.blessing.lines.join('\n');
@@ -374,24 +346,14 @@ export class Controls {
       t += 120;
     });
 
-    // 最后一个字出现后淡出 3 秒，再检查是否有内容可播放。
+    // 最后一个字出现后淡出 3 秒。开场烟花已经播放过，
+    // 这里仅结束祝福文字，不再触发第二轮烟花。
     schedule(() => {
       cursor.remove();
       this.introPoetry.classList.add('is-fading');
       this.introPoetry.classList.remove('is-visible');
-      schedule(async () => {
+      schedule(() => {
         this._clearIntroPoetry();
-        if (!this._hasCustomBlessing()) {
-          const finaleRunId = this.poetryRunId;
-          await this.storedPhotosReady;
-          if (finaleRunId !== this.poetryRunId) return;
-          if (this.experience.mode !== 'TREE' || !this.experience.photoWall.items.some(photo => photo.dataUrl)) {
-            this._setOpeningPlaying(false);
-            return;
-          }
-        }
-        // The intro already played its single standalone fireworks sequence.
-        // Poetry is the quiet closing beat; do not launch the photo-fireworks show again.
         this._setOpeningPlaying(false);
       }, 3000);
     }, lastCharacterAt);
@@ -431,9 +393,7 @@ export class Controls {
       if (!this.hintEl || this.hintEl.classList.contains('is-toast')) return;
       const compact = this.experience.mobile || this.viewportW <= 820;
       if (compact) {
-        this.hintEl.textContent = this.shared
-          ? 'Drag to rotate · Scroll or pinch to zoom · Click for starlight / photos'
-          : 'Drag to rotate · Scroll or pinch to zoom · Click for starlight · Click text to edit greeting';
+        this.hintEl.textContent = 'Drag to rotate · Scroll or pinch to zoom · Click for starlight · Click text to edit greeting';
       } else {
         this.hintEl.textContent =
           'Drag to rotate · Scroll to zoom · Click for starlight / photos · G grab photo · Space pause · X nebula';
@@ -537,10 +497,10 @@ export class Controls {
   playFireworksWithoutPhotos(complete) {
     if (this.plainFireworksActive) return;
     this.plainFireworksActive = true;
-    this._setOpeningPlaying(true);
+    this._setOpeningPlaying?.(true);
     this.finale.play(this.blessing, () => {
       this.plainFireworksActive = false;
-      this._setOpeningPlaying(false);
+      this._setOpeningPlaying?.(false);
       complete?.();
     }, { standalone: true });
   }
@@ -568,24 +528,20 @@ export class Controls {
     this.photoBadge.classList.toggle('hidden', count === 0);
 
     if (this.photoModalTitle) {
-      this.photoModalTitle.textContent = this.shared
-        ? 'Memory photo ornaments'
-        : `Memory photo ornaments（${count} / ${MAX_SHARE_PHOTOS}）`;
+      this.photoModalTitle.textContent = `Memory photo ornaments（${count} / ${MAX_PHOTOS}）`;
     }
-    if (!this.shared) {
-      if (this.btnPhotoUpload) {
-        this.btnPhotoUpload.disabled = count >= MAX_SHARE_PHOTOS;
-      }
-      if (count >= MAX_SHARE_PHOTOS && !this.photoModalStatus?.textContent) {
-        this._setPhotoModalStatus(
-          `You can upload up to ${MAX_SHARE_PHOTOS} photos. Delete existing photos before adding more.`
-        );
-      } else if (
-        count < MAX_SHARE_PHOTOS &&
-        this.photoModalStatus?.textContent?.includes('Delete existing photos before adding more')
-      ) {
-        this._setPhotoModalStatus('');
-      }
+    if (this.btnPhotoUpload) {
+      this.btnPhotoUpload.disabled = count >= MAX_PHOTOS;
+    }
+    if (count >= MAX_PHOTOS && !this.photoModalStatus?.textContent) {
+      this._setPhotoModalStatus(
+        `You can upload up to ${MAX_PHOTOS} photos. Delete existing photos before adding more.`
+      );
+    } else if (
+      count < MAX_PHOTOS &&
+      this.photoModalStatus?.textContent?.includes('Delete existing photos before adding more')
+    ) {
+      this._setPhotoModalStatus('');
     }
 
     this.photoGrid.innerHTML = '';
@@ -631,7 +587,7 @@ export class Controls {
       });
 
       card.appendChild(img);
-      if (!this.shared) card.appendChild(del);
+      card.appendChild(del);
       this.photoGrid.appendChild(card);
     }
   }
@@ -739,7 +695,7 @@ export class Controls {
   }
 
   _beginEditGreeting() {
-    if (this.shared || this.editingGreeting) return;
+    if (this.editingGreeting) return;
     this.editingGreeting = true;
     this.savedGreeting = this.greetingEl.textContent.trim() || DEFAULT_GREETING;
     this.greetingEl.contentEditable = 'true';
@@ -919,10 +875,10 @@ export class Controls {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
       if (!files.length) return;
-      const remaining = Math.max(0, MAX_SHARE_PHOTOS - this.experience.photoWall.items.length);
+      const remaining = Math.max(0, MAX_PHOTOS - this.experience.photoWall.items.length);
       if (remaining <= 0) {
         this._setPhotoModalStatus(
-          `You can upload up to ${MAX_SHARE_PHOTOS} photos. Delete some photos before uploading more.`
+          `You can upload up to ${MAX_PHOTOS} photos. Delete some photos before uploading more.`
         );
         this.refreshPhotoUI();
         return;
@@ -931,7 +887,7 @@ export class Controls {
       const skipped = files.length - accepted.length;
       let added = 0;
       for (const file of accepted) {
-        if (this.experience.photoWall.items.length >= MAX_SHARE_PHOTOS) break;
+        if (this.experience.photoWall.items.length >= MAX_PHOTOS) break;
         try {
           const normalized = await normalizeImageFile(file);
           const item = {
@@ -947,7 +903,7 @@ export class Controls {
       }
       if (skipped > 0) {
         this._setPhotoModalStatus(
-          `You can upload up to ${MAX_SHARE_PHOTOS} photos. Added the first ${added}; skipped ${skipped}.`
+          `You can upload up to ${MAX_PHOTOS} photos. Added the first ${added}; skipped ${skipped}.`
         );
       } else {
         this._setPhotoModalStatus('');
@@ -996,7 +952,7 @@ export class Controls {
     });
 
     document.addEventListener('keydown', (e) => {
-      if (this.editingGreeting || document.getElementById('tree-share-dialog').open) return;
+      if (this.editingGreeting) return;
       if (e.key === 'Escape') {
         if (this.blessingModal && !this.blessingModal.classList.contains('hidden')) {
           this.closeBlessingModal();
