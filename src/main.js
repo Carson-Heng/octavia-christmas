@@ -5,7 +5,6 @@ import { Controls } from './ui/Controls.js';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { PhotoStore } from './storage/PhotoStore.js';
-import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
 
 document.querySelectorAll('[data-v3-action]').forEach((button) => {
   button.addEventListener('click', () => document.getElementById(button.dataset.v3Action)?.click());
@@ -13,43 +12,11 @@ document.querySelectorAll('[data-v3-action]').forEach((button) => {
 
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
-const errorTitle = document.getElementById('webgl-error-title');
 const errorText = document.getElementById('webgl-error-text');
-const sharedId = new URL(location.href).searchParams.get('s');
-let sharedTree;
 
 function showFatalError(msg) {
   errorText.textContent = msg;
   errorOverlay.classList.remove('hidden');
-  if (sharedId === null) return;
-
-  const fallback = document.getElementById('share-fallback');
-  fallback.classList.remove('hidden');
-  const makeTree = document.createElement('a');
-  makeTree.href = treeShareUrl();
-  makeTree.className = 'tool-btn';
-  makeTree.textContent = 'Create my Christmas tree';
-  errorTitle.textContent = sharedTree?.greeting || 'Unable to open shared Christmas tree';
-  fallback.replaceChildren();
-  if (sharedTree) {
-    const blessing = document.createElement('p');
-    blessing.textContent = [sharedTree.blessing?.to, ...(sharedTree.blessing?.lines || [])].filter(Boolean).join('\n');
-    const grid = document.createElement('div');
-    grid.className = 'photo-grid';
-    for (const photo of sharedTree.photos) {
-      const original = document.createElement('a');
-      original.className = 'photo-thumb-card';
-      original.href = photo.url;
-      const img = document.createElement('img');
-      img.src = photo.url;
-      img.alt = 'View shared photo';
-      img.loading = 'lazy';
-      original.append(img);
-      grid.append(original);
-    }
-    fallback.append(blessing, grid);
-  }
-  fallback.append(makeTree);
 }
 
 async function start() {
@@ -77,20 +44,13 @@ async function start() {
   }
   document.addEventListener('visibilitychange', () => sound.setPageHidden(document.hidden));
 
-  if (sharedId !== null) {
-    errorTitle.textContent = 'Opening shared Christmas tree';
-    errorText.textContent = 'Loading photos and greeting…';
-    errorOverlay.classList.remove('hidden');
-    sharedTree = await readTreeShare(sharedId);
-    errorOverlay.classList.add('hidden');
-  }
   let controls = null;
   let landscape;
   const syncPlayback = () => landscape?.setPlaying(
     !experience.introCompleted || Boolean(controls?.openingPlaying) || experience.photoFireworks.playing
   );
 
-  const photoStore = sharedTree ? null : new PhotoStore();
+  const photoStore = new PhotoStore();
 
   const experience = new Experience(canvas, {
     onStatus: (info) => controls?.updateStatus(info),
@@ -110,7 +70,10 @@ async function start() {
     },
     onIntroReveal: () => document.body.classList.remove('intro-pending'),
     onIntroComplete: () => {
-      controls?.playFireworksWithoutPhotos(() => controls?.playIntroPoetry());
+      controls?.playFireworksWithoutPhotos(() => {
+        experience.setMode('SCATTER');
+        controls?.syncModeUI();
+      });
       syncPlayback();
       handController.schedulePreload();
     },
@@ -161,42 +124,37 @@ async function start() {
     experience,
     handController,
     photoStore,
-    sharedTree,
     sound,
     onOpeningPlaybackChange: syncPlayback,
   });
 
-  if (!sharedTree) {
-    experience.setTheme('auroraIce');
-    controls.applyThemeUI('auroraIce');
-    const welcome = document.getElementById('v2-welcome');
-    const create = (customize) => {
-      if (customize) {
-        const name = document.getElementById('v2-name').value.trim();
-        const to = document.getElementById('v2-to').value.trim();
-        const message = document.getElementById('v2-message').value.trim();
-        if (name) {
-          controls.savedGreeting = `Merry Christmas, ${name}`;
-          controls.greetingEl.textContent = controls.savedGreeting;
-          localStorage.setItem('galaxy_tree_greeting', controls.savedGreeting);
-        }
-        if (to || message || name) {
-          const lines = (message || 'May this winter bring peace, joy and beautiful moments.').split(/\n/).map((line) => line.trim()).filter(Boolean);
-          controls.blessing = { to: to ? `TO: ${to}` : 'TO: someone special', lines, sender: name, fireworkText: name || 'Merry Christmas' };
-          localStorage.setItem('galaxy_tree_blessing', JSON.stringify(controls.blessing));
-        }
+  experience.setTheme('auroraIce');
+  controls.applyThemeUI('auroraIce');
+  const welcome = document.getElementById('v2-welcome');
+  const create = (customize) => {
+    if (customize) {
+      const name = document.getElementById('v2-name').value.trim();
+      const to = document.getElementById('v2-to').value.trim();
+      const message = document.getElementById('v2-message').value.trim();
+      if (name) {
+        controls.savedGreeting = `Merry Christmas, ${name}`;
+        controls.greetingEl.textContent = controls.savedGreeting;
+        localStorage.setItem('galaxy_tree_greeting', controls.savedGreeting);
       }
-      welcome?.classList.add('v2-welcome-hidden');
-      document.body.classList.remove('v2-welcome-active');
-    };
-    document.body.classList.add('v2-welcome-active');
-    document.getElementById('v2-create')?.addEventListener('click', () => create(true));
-    document.getElementById('v2-skip')?.addEventListener('click', () => create(false));
-    // 电影式开场优先自动播放；保留用户在短暂提示期间自定义祝福的机会。
-    window.setTimeout(() => { if (!welcome?.classList.contains('v2-welcome-hidden')) create(false); }, 1400);
-  } else {
-    document.getElementById('v2-welcome')?.remove();
-  }
+      if (to || message || name) {
+        const lines = (message || 'May this winter bring peace, joy and beautiful moments.').split(/\n/).map((line) => line.trim()).filter(Boolean);
+        controls.blessing = { to: to ? `TO: ${to}` : 'TO: someone special', lines, sender: name, fireworkText: name || 'Merry Christmas' };
+        localStorage.setItem('galaxy_tree_blessing', JSON.stringify(controls.blessing));
+      }
+    }
+    welcome?.classList.add('v2-welcome-hidden');
+    document.body.classList.remove('v2-welcome-active');
+  };
+  document.body.classList.add('v2-welcome-active');
+  document.getElementById('v2-create')?.addEventListener('click', () => create(true));
+  document.getElementById('v2-skip')?.addEventListener('click', () => create(false));
+  // 电影式开场优先自动播放；保留用户在短暂提示期间自定义祝福的机会。
+  window.setTimeout(() => { if (!welcome?.classList.contains('v2-welcome-hidden')) create(false); }, 1400);
 
   landscape = setupMobileLandscape(
     document.getElementById('btn-landscape'),
