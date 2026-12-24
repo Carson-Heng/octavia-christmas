@@ -75,7 +75,6 @@
       <span id="photo-badge" class="photo-badge hidden">0</span>
     </button>
     <button id="btn-blessing" class="tool-btn" title="Edit the closing greeting" aria-label="Edit greeting">Greeting</button>
-    <a id="make-own-tree" class="tool-btn hidden">Create my Christmas tree</a>
 
     <button id="btn-reset" class="tool-btn" title="Reset view (R)" aria-label="Reset camera view">Reset</button>
     <button id="btn-toolbar-landscape" class="tool-btn" type="button" hidden>Landscape</button>
@@ -175,25 +174,12 @@
       <div id="photo-edit-actions" class="photo-modal-actions">
         <button id="btn-photo-upload" class="tool-btn active">Upload Photos</button>
         <button id="btn-photo-clear" class="tool-btn">Clear</button>
-        <button id="btn-tree-share" class="tool-btn">Share tree</button>
-        <button id="btn-tree-share-manage" class="tool-btn">Manage shares</button>
       </div>
       <p id="photo-modal-status" class="photo-modal-tip hidden" role="status"></p>
       <div id="photo-grid" class="photo-grid"></div>
       <p class="photo-modal-tip">Open your palm or switch to Nebula Mode to view photos. Pinch to zoom in and release to return. Click a photo to focus, then click the scene to return.</p>
     </div>
   </div>
-
-  <dialog id="tree-share-dialog" class="tree-share-dialog" aria-labelledby="tree-share-title">
-    <div class="photo-modal-header">
-      <strong id="tree-share-title">Share tree</strong>
-      <form method="dialog">
-        <button id="tree-share-close" class="cam-close" aria-label="Close sharing window">×</button>
-      </form>
-    </div>
-    <div id="tree-share-content"></div>
-    <p id="tree-share-status" class="photo-modal-tip" role="status"></p>
-  </dialog>
 
   <div id="blessing-modal" class="photo-modal hidden" role="dialog" aria-modal="true" aria-labelledby="blessing-modal-title">
     <div class="photo-modal-card">
@@ -235,7 +221,6 @@
   <div id="webgl-error" class="error-overlay hidden">
     <strong id="webgl-error-title">Unable to start the 3D Christmas scene</strong>
     <p id="webgl-error-text">Use the latest Chrome, Edge, Safari or Firefox with WebGL2 support and hardware acceleration enabled.</p>
-    <div id="share-fallback" class="hidden"></div>
   </div>
 
 
