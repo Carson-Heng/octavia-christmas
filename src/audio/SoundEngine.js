@@ -26,7 +26,8 @@ export class SoundEngine {
   constructor(options = {}) {
     this.onChange = options.onChange || (() => {});
     this.enabled = true;
-    this.readyToPlay = !options.deferStart;
+    this.deferStart = Boolean(options.deferStart);
+    this.readyToPlay = !this.deferStart;
     this.currentTrackIdx = 0;
     this.noteStep = 0;
     this.musicTimer = 0;
@@ -518,9 +519,12 @@ export class SoundEngine {
   async unlock({ fromGesture = true } = {}) {
     if (!this.enabled || this.suspendedByPage) return false;
     if (this.isPlaying) return true;
-    // A trusted user gesture is the browser-approved point to begin background music.
-    // Mark playback ready even if the scene's first frame has not rendered yet.
-    if (fromGesture) this.readyToPlay = true;
+    // A gesture may unlock AudioContext early, but deferStart must wait until
+    // the scene reports its first rendered frame via markSceneReady().
+
+    if (!this.deferStart) {
+      if (fromGesture) this.readyToPlay = true;
+    }
 
     const isIOS = this._isIOS();
     if (isIOS && !fromGesture && !this.ctx) {
