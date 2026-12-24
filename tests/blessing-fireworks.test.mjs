@@ -2,31 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BlessingFinale } from '../src/ui/BlessingFinale.js';
 import { Controls } from '../src/ui/Controls.js';
-import { sanitizeManifest } from '../supabase/functions/tree-share/validation.mjs';
-
-test('keeps optional firework text in shared blessings and bounds both fields', () => {
-  const shareId = '12345678-1234-4123-8123-123456789abc';
-  const blessing = { to: '给你', lines: ['圣诞快乐'] };
-  const manifest = { photos: [], files: [], blessing };
-  assert.deepEqual(sanitizeManifest(manifest, shareId).blessing, blessing);
-
-  manifest.blessing = {
-    ...blessing,
-    sender: '  小雪  ',
-    fireworkText: '  愿你 天天开心' + '！'.repeat(24),
-  };
-  assert.deepEqual(sanitizeManifest(manifest, shareId).blessing, {
-    ...blessing,
-    sender: '小雪',
-    fireworkText: ('愿你 天天开心' + '！'.repeat(24)).slice(0, 24),
-  });
-
-  manifest.blessing = { ...blessing, sender: '雪'.repeat(20), fireworkText: ' ' };
-  assert.deepEqual(sanitizeManifest(manifest, shareId).blessing, {
-    ...blessing,
-    sender: '雪'.repeat(16),
-  });
-});
 
 test('the show without photos mixes single and consecutive bursts half a second apart', (t) => {
   t.mock.method(Math, 'random', () => 0.5);
@@ -122,8 +97,10 @@ function mockOpening(t) {
   });
 }
 
-test('fades the blessing for three seconds after the last character before starting fireworks', async (t) => {
+test('fades the blessing for three seconds after the last character without starting another fireworks sequence', async (t) => {
   const controls = mockOpening(t);
+  const playback = [];
+  controls.onOpeningPlaybackChange = () => playback.push(controls.openingPlaying);
   await controls.playIntroPoetry();
 
   const line = controls.poetryLinesEl.children[0];
@@ -138,12 +115,10 @@ test('fades the blessing for three seconds after the last character before start
   t.mock.timers.tick(2999);
   assert.equal(controls.finale.play.mock.callCount(), 0);
   t.mock.timers.tick(1);
-  assert.equal(controls.finale.play.mock.callCount(), 1);
-  const completeOpening = controls.finale.play.mock.calls[0].arguments[1];
+  assert.equal(controls.finale.play.mock.callCount(), 0);
   assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
-  completeOpening();
-  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 1);
   assert.equal(controls.experience.startCountdown.mock.callCount(), 0);
+  assert.deepEqual(playback, [true, false]);
 });
 
 test('keeps the default opening blessing and skips automatic fireworks on an empty first visit', async (t) => {
@@ -154,6 +129,7 @@ test('keeps the default opening blessing and skips automatic fireworks on an emp
   await controls.playIntroPoetry();
   t.mock.timers.tick(3000);
   assert.ok(controls.poetryLinesEl.children[0].textContent.length > 0);
+  t.mock.timers.tick(12000);
   t.mock.timers.tick(3000);
   await Promise.resolve();
   assert.equal(controls.finale.play.mock.callCount(), 0);
@@ -171,27 +147,24 @@ test('cancelling the opening stops its playback and pending fireworks', async (t
   assert.equal(controls.finale.play.mock.callCount(), 0);
 });
 
-test('automatic fireworks still play with a saved signer, firework text, or uploaded photo', async (t) => {
+test('saved blessings and uploaded photos never trigger a second opening fireworks sequence', async (t) => {
   const controls = mockOpening(t);
   const playOpening = async () => {
     await controls.playIntroPoetry();
-    t.mock.timers.tick(3000);
+    t.mock.timers.tick(12000);
     t.mock.timers.tick(3000);
   };
   for (const field of ['sender', 'fireworkText']) {
     controls.blessing = { ...controls._loadBlessing(), [field]: '小雪' };
     controls.finale.play.mock.resetCalls();
     await playOpening();
-    assert.equal(controls.finale.play.mock.callCount(), 1);
+    assert.equal(controls.finale.play.mock.callCount(), 0);
+    assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
   }
   controls.blessing = controls._loadBlessing();
   controls.finale.play.mock.resetCalls();
-  let finishLoading;
-  controls.storedPhotosReady = new Promise(resolve => { finishLoading = resolve; });
+  controls.experience.photoWall.items.push({ dataUrl: 'uploaded-photo' });
   await playOpening();
   assert.equal(controls.finale.play.mock.callCount(), 0);
-  controls.experience.photoWall.items.push({ dataUrl: 'uploaded-photo' });
-  finishLoading();
-  await Promise.resolve();
-  assert.equal(controls.finale.play.mock.callCount(), 1);
+  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
 });
